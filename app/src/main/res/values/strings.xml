@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Spool</string>
+
+    <string name="menu_button">Spool menu</string>
+    <string name="menu_tagline">Reels viewer · unofficial</string>
+    <string name="status_signed_in">Signed in to Facebook</string>
+    <string name="status_signed_out">Not signed in</string>
+    <string name="menu_reels">Back to Reels</string>
+    <string name="menu_reload">Reload</string>
+    <string name="menu_browser">Open this page in browser</string>
+    <string name="menu_clear">Clear view (video only)</string>
+    <string name="menu_skip_ads">Remove sponsored reels</string>
+    <string name="menu_sound">Start with sound</string>
+    <string name="menu_advance">Auto-advance when a reel ends</string>
+    <string name="menu_awake">Keep screen awake</string>
+    <string name="menu_break">Break reminder</string>
+    <string name="break_off">Off</string>
+    <string name="break_every">Every %1$d min</string>
+    <string name="menu_log_in">Log in to Facebook</string>
+    <string name="menu_log_out">Log out and clear data</string>
+    <string name="menu_about">About Spool</string>
+    <string name="menu_cast">Cast to TV</string>
+    <string name="cast_off">Off</string>
+    <string name="menu_diagnostics">Diagnostics</string>
+
+    <string name="finding_title">Finding Reels…</string>
+    <string name="finding_detail">Trying address %1$d</string>
+    <string name="no_reels_title">Facebook didn\'t show any reels</string>
+    <string name="no_reels_detail">Spool tried every address it knows for this account. Open Diagnostics and send the report so this can be fixed.</string>
+
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_copy">Copy</string>
+    <string name="diagnostics_share">Share</string>
+    <string name="diagnostics_close">Close</string>
+
+    <string name="cast_default_title">Facebook reel</string>
+    <string name="cast_needs_play_services">Casting needs Google Play services on this phone</string>
+    <string name="cast_failed">Couldn\'t start casting</string>
+    <string name="cast_unsupported">This reel can\'t be sent to the TV. Use your phone\'s screen mirroring instead.</string>
+
+    <string name="log_out_title">Log out?</string>
+    <string name="log_out_message">This removes the Facebook session, cookies and cached pages stored in Spool. Your Facebook account itself isn\'t changed.</string>
+    <string name="log_out_confirm">Log out</string>
+
+    <string name="intro_title">Welcome to Spool</string>
+    <string name="intro_message">Spool is an unofficial, Reels-only window onto Facebook\'s own mobile website. It isn\'t made or endorsed by Meta.\n\nA few reels play without an account. To keep going, tap Log in: you sign in on Facebook\'s page, and Spool never sees or stores your password.\n\nThe round button at the screen edge opens the menu. Drag it wherever it\'s out of the way.</string>
+    <string name="intro_confirm">Start watching</string>
+
+    <string name="about_title">Spool %1$s</string>
+    <string name="about_message">An unofficial viewer for Facebook Reels. Not affiliated with or endorsed by Meta.\n\nSpool shows Facebook\'s mobile site (m.facebook.com/reel) full screen. You sign in on Facebook\'s own page. The session stays in this app on this phone and is erased by \"Log out and clear data\".\n\nWhat Spool adds: a clear view with nothing but the video, sound from the first reel, optional auto-advance, casting to a Chromecast or Google TV, a break reminder, Android\'s share sheet and clipboard for reel links, and \"Open app\" prompts that stay inside Spool.\n\nReels labelled \"Ad\" or \"Sponsored\" are taken out of the list, so you never land on them, unless you turn that off.\n\nWhat it doesn\'t do: download videos or collect anything about you.</string>
+
+    <string name="break_title">Time check</string>
+    <plurals name="break_message">
+        <item quantity="one">You\'ve been watching for %1$d minute.</item>
+        <item quantity="other">You\'ve been watching for %1$d minutes.</item>
+    </plurals>
+    <string name="break_continue">Keep watching</string>
+    <string name="break_stop">I\'m done</string>
+
+    <string name="error_title">Can\'t reach Facebook</string>
+    <string name="error_retry">Try again</string>
+    <string name="copied">Link copied</string>
+    <string name="not_a_facebook_link">That isn\'t a Facebook link</string>
+    <string name="no_app_for_link">No app can open that link</string>
+    <string name="no_webview">Android System WebView is missing or updating. Try again in a moment.</string>
+</resources>

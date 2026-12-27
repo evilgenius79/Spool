@@ -1,0 +1,405 @@
+package io.github.evilgenius79.spool
+
+import android.app.Application
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Looper
+import android.view.View
+import android.view.WindowManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.materialswitch.MaterialSwitch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+
+/** Starts the real activity on the JVM (Robolectric) with a stand-in WebView. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class MainActivityTest {
+
+    private val app: Application = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun skipIntro() {
+        Prefs(app).seenIntro = true
+    }
+
+    private fun launch(intent: Intent? = null): MainActivity {
+        val controller = if (intent == null) {
+            Robolectric.buildActivity(MainActivity::class.java)
+        } else {
+            Robolectric.buildActivity(MainActivity::class.java, intent)
+        }
+        return controller.setup().get()
+    }
+
+    private fun MainActivity.web(): WebView = findViewById(R.id.web)
+
+    private fun request(url: String, gesture: Boolean = true, mainFrame: Boolean = true) =
+        object : WebResourceRequest {
+            override fun getUrl(): Uri = Uri.parse(url)
+            override fun isForMainFrame() = mainFrame
+            override fun isRedirect() = false
+            override fun hasGesture() = gesture
+            override fun getMethod() = "GET"
+            override fun getRequestHeaders() = emptyMap<String, String>()
+        }
+
+    @Test
+    fun opensStraightIntoReels() {
+        val activity = launch()
+        assertEquals(Links.REELS_URL, shadowOf(activity.web()).lastLoadedUrl)
+        assertTrue(activity.web().settings.javaScriptEnabled)
+        assertFalse(activity.web().settings.mediaPlaybackRequiresUserGesture)
+        assertFalse(activity.web().settings.allowFileAccess)
+        assertFalse(activity.web().settings.userAgentString.contains("; wv"))
+    }
+
+    @Test
+    fun firstRunShowsTheIntroOnce() {
+        Prefs(app).seenIntro = false
+        launch()
+        val intro = ShadowDialog.getLatestDialog()
+        assertNotNull(intro)
+        assertTrue(intro.isShowing)
+        (intro as androidx.appcompat.app.AlertDialog)
+            .getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(Prefs(app).seenIntro)
+    }
+
+    @Test
+    fun aReelLinkOpenedFromAnotherAppLoadsThatReel() {
+        val link = "https://www.facebook.com/reel/29534704626187303/?mibextid=k7lLrc"
+        val activity = launch(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+        assertEquals(link, shadowOf(activity.web()).lastLoadedUrl)
+    }
+
+    @Test
+    fun aSharedReelLinkLoadsAndOtherSharedTextDoesNot() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val web = controller.get().web()
+        controller.newIntent(
+            Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "watch this https://fb.watch/abc123/"),
+        )
+        assertEquals("https://fb.watch/abc123/", shadowOf(web).lastLoadedUrl)
+
+        controller.newIntent(
+            Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "https://evil.example/reel/1"),
+        )
+        assertEquals("https://fb.watch/abc123/", shadowOf(web).lastLoadedUrl)
+    }
+
+    @Test
+    fun anUntrustedLinkOnLaunchFallsBackToReels() {
+        val activity = launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://facebook.com@evil.example/reel/1")))
+        assertEquals(Links.REELS_URL, shadowOf(activity.web()).lastLoadedUrl)
+    }
+
+    @Test
+    fun navigationIsRoutedByTheClient() {
+        val activity = launch()
+        val web = activity.web()
+        val client = shadowOf(web).webViewClient
+
+        assertFalse(client.shouldOverrideUrlLoading(web, request("https://m.facebook.com/reel/123/")))
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        // "Open app" must neither navigate nor launch anything.
+        assertTrue(client.shouldOverrideUrlLoading(web, request("https://m.facebook.com/mobile/android/fblox_open_app/?surface=reels")))
+        assertTrue(client.shouldOverrideUrlLoading(web, request("intent://www_link?url=https%3A%2F%2Fm.facebook.com%2Freel%2F")))
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        // A tapped outside link leaves for the browser.
+        assertTrue(client.shouldOverrideUrlLoading(web, request("https://example.com/story")))
+        val started = shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, started.action)
+        assertEquals("https://example.com/story", started.dataString)
+
+        // A link wrapped in Facebook's redirector goes straight to its target.
+        assertTrue(client.shouldOverrideUrlLoading(web, request("https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.com%2Fstory&h=AT0")))
+        assertEquals("https://example.com/story", shadowOf(app).nextStartedActivity.dataString)
+
+        // A redirector link with no readable target may only go to a browser.
+        assertTrue(client.shouldOverrideUrlLoading(web, request("https://l.facebook.com/l.php?h=AT0")))
+        val browserOnly = shadowOf(app).nextStartedActivity
+        assertEquals("https://l.facebook.com/l.php?h=AT0", browserOnly.dataString)
+        assertEquals("https:", browserOnly.selector!!.dataString)
+
+        // The same link without a tap goes nowhere.
+        assertTrue(client.shouldOverrideUrlLoading(web, request("https://example.com/popup", gesture = false)))
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        // In-app video deep links are rewritten to the web reel.
+        assertTrue(client.shouldOverrideUrlLoading(web, request("fb://fullscreen_video/1880168286656615")))
+        assertEquals("https://m.facebook.com/reel/1880168286656615/", shadowOf(web).lastLoadedUrl)
+    }
+
+    @Test
+    fun menuOpensAndSettingsStick() {
+        val activity = launch()
+        activity.findViewById<View>(R.id.handle).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val sheet = ShadowDialog.getLatestDialog() as BottomSheetDialog
+        assertTrue(sheet.isShowing)
+        assertEquals(
+            activity.getString(R.string.status_signed_out),
+            sheet.findViewById<TextView>(R.id.menu_status)!!.text.toString(),
+        )
+        assertEquals(
+            activity.getString(R.string.menu_log_in),
+            sheet.findViewById<TextView>(R.id.menu_account)!!.text.toString(),
+        )
+        assertEquals(
+            activity.getString(R.string.cast_off),
+            sheet.findViewById<TextView>(R.id.menu_cast_value)!!.text.toString(),
+        )
+        assertNotNull(sheet.findViewById<View>(R.id.menu_diagnostics))
+
+        val prefs = Prefs(app)
+        assertTrue(prefs.startWithSound)
+        assertFalse(prefs.autoAdvance)
+        sheet.findViewById<MaterialSwitch>(R.id.menu_sound)!!.performClick()
+        sheet.findViewById<MaterialSwitch>(R.id.menu_advance)!!.performClick()
+        assertFalse(prefs.startWithSound)
+        assertTrue(prefs.autoAdvance)
+
+        assertEquals(0, prefs.breakMinutes)
+        sheet.findViewById<View>(R.id.menu_break)!!.performClick()
+        assertEquals(15, prefs.breakMinutes)
+        assertEquals(
+            activity.getString(R.string.break_every, 15),
+            sheet.findViewById<TextView>(R.id.menu_break_value)!!.text.toString(),
+        )
+
+        // Clear view is on unless switched off.
+        assertTrue(prefs.clearView)
+        sheet.findViewById<MaterialSwitch>(R.id.menu_clear)!!.performClick()
+        assertFalse(prefs.clearView)
+
+        assertTrue(prefs.skipSponsored)
+        sheet.findViewById<MaterialSwitch>(R.id.menu_skip_ads)!!.performClick()
+        assertFalse(prefs.skipSponsored)
+
+        // Keep-awake follows its switch immediately.
+        val awake = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        assertTrue(activity.window.attributes.flags and awake != 0)
+        sheet.findViewById<MaterialSwitch>(R.id.menu_awake)!!.performClick()
+        assertTrue(activity.window.attributes.flags and awake == 0)
+
+        // Log in goes to Facebook's own login page.
+        sheet.findViewById<View>(R.id.menu_account)!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(sheet.isShowing)
+        assertEquals(Links.LOGIN_URL, shadowOf(activity.web()).lastLoadedUrl)
+    }
+
+    @Test
+    fun pageScriptCarriesTheSettings() {
+        val prefs = Prefs(app)
+        prefs.startWithSound = false
+        prefs.autoAdvance = true
+        fun script(p: Prefs) = PageScript.build(app, p)
+        val script = script(prefs)
+        prefs.clearView = false
+        assertTrue(script(prefs).contains("""var cfg = {"sound":false,"advance":true,"casting":false,"clean":false,"skipAds":true};"""))
+        prefs.clearView = true
+        assertTrue(script(prefs).contains("""var cfg = {"sound":false,"advance":true,"casting":false,"clean":true,"skipAds":true};"""))
+        assertFalse(script.contains("/*CONFIG*/"))
+        assertEquals(
+            """window.__spool&&window.__spool.set({"sound":false,"advance":true,"casting":true,"clean":true,"skipAds":true})""",
+            PageScript.update(prefs, casting = true),
+        )
+    }
+
+    @Test
+    fun breakTimerFiresAfterWatchingNotWaiting() {
+        var now = 0L
+        val due = mutableListOf<Int>()
+        val timer = BreakTimer(clock = { now }) { due += it }
+        val looper = shadowOf(Looper.getMainLooper())
+        fun advance(ms: Long) {
+            now += ms
+            looper.idleFor(java.time.Duration.ofMillis(ms))
+        }
+        timer.configure(15)
+        timer.start()
+        advance(10 * 60_000L)
+        timer.stop()
+        advance(2 * 60_000L) // away briefly: not counted, not forgotten
+        timer.start()
+        advance(4 * 60_000L)
+        assertTrue(due.isEmpty())
+        advance(61_000L)
+        assertEquals(listOf(15), due)
+
+        timer.stop()
+        advance(BreakTimer.FORGET_AFTER_MS + 1000) // a long absence starts a new session
+        timer.start()
+        advance(14 * 60_000L)
+        assertEquals(listOf(15), due)
+        advance(61_000L)
+        assertEquals(listOf(15, 15), due)
+    }
+
+    private fun report(url: String, ok: Boolean, ids: String = "[]", videos: String = "[]") =
+        """{"t":"page","url":"$url","ok":$ok,"ms":1200,"ids":$ids,"list":$videos,"title":"Reels","text":10,"nodes":50}"""
+
+    @Test
+    fun blankSignedInPageIsReplacedByAReelFoundOnIt() {
+        val activity = launch()
+        val web = activity.web()
+        val panel = activity.findViewById<View>(R.id.status_panel)
+        activity.bridgeReady = true // Robolectric's WebView has no message bridge of its own
+
+        activity.findViewById<View>(R.id.handle).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        (ShadowDialog.getLatestDialog() as BottomSheetDialog).findViewById<View>(R.id.menu_reels)!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Links.REELS_URL, shadowOf(web).lastLoadedUrl)
+        assertEquals(View.VISIBLE, panel.visibility)
+        assertEquals(
+            activity.getString(R.string.finding_title),
+            activity.findViewById<TextView>(R.id.status_title).text.toString(),
+        )
+
+        // What the phone showed: the page loads but holds nothing, though it names a reel.
+        activity.onPageMessage(report(Links.REELS_URL, ok = false, ids = """["1880168286656615"]"""))
+        assertEquals("https://m.facebook.com/reel/1880168286656615/", shadowOf(web).lastLoadedUrl)
+        assertEquals(View.VISIBLE, panel.visibility)
+
+        activity.onPageMessage(report("https://m.facebook.com/reel/1880168286656615/", ok = true))
+        assertEquals(View.GONE, panel.visibility)
+        val prefs = Prefs(app)
+        assertEquals(Links.REELS_URL, prefs.entry(loggedIn = false))
+        assertTrue(prefs.entryViaId(loggedIn = false))
+    }
+
+    @Test
+    fun whenNoAddressShowsReelsThePanelSaysSo() {
+        val activity = launch()
+        activity.bridgeReady = true
+        activity.findViewById<View>(R.id.handle).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        (ShadowDialog.getLatestDialog() as BottomSheetDialog).findViewById<View>(R.id.menu_reels)!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val tried = mutableListOf<String>()
+        repeat(EntryFinder.ENTRY_POINTS.size) {
+            val url = shadowOf(activity.web()).lastLoadedUrl
+            tried += url
+            activity.onPageMessage(report(url, ok = false))
+        }
+        assertEquals(EntryFinder.ENTRY_POINTS, tried)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.status_panel).visibility)
+        assertEquals(
+            activity.getString(R.string.no_reels_title),
+            activity.findViewById<TextView>(R.id.status_title).text.toString(),
+        )
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.status_buttons).visibility)
+
+        // "Try again" starts the search over.
+        activity.findViewById<View>(R.id.status_retry).performClick()
+        assertEquals(Links.REELS_URL, shadowOf(activity.web()).lastLoadedUrl)
+        assertEquals(
+            activity.getString(R.string.finding_title),
+            activity.findViewById<TextView>(R.id.status_title).text.toString(),
+        )
+    }
+
+    @Test
+    fun aLogInPageDuringTheSearchIsLeftOnScreen() {
+        val activity = launch()
+        activity.bridgeReady = true
+        activity.findViewById<View>(R.id.handle).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        (ShadowDialog.getLatestDialog() as BottomSheetDialog).findViewById<View>(R.id.menu_reels)!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        activity.onPageMessage(report("https://m.facebook.com/login.php?next=x", ok = false))
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.status_panel).visibility)
+        assertEquals(Links.REELS_URL, shadowOf(activity.web()).lastLoadedUrl)
+    }
+
+    @Test
+    fun aVideoElementWithoutPictureStillCountsAsAReelPage() {
+        val activity = launch()
+        activity.bridgeReady = true
+        activity.findViewById<View>(R.id.handle).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        (ShadowDialog.getLatestDialog() as BottomSheetDialog).findViewById<View>(R.id.menu_reels)!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        activity.onPageMessage(report(Links.REELS_URL, ok = false, videos = """[{"on":true,"w":0,"h":0}]"""))
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.status_panel).visibility)
+        assertEquals(Links.REELS_URL, shadowOf(activity.web()).lastLoadedUrl)
+    }
+
+    @Test
+    fun diagnosticsReportHasTheFactsAndNoAddressValues() {
+        val activity = launch()
+        activity.bridgeReady = true
+        Diagnostics.clear()
+        activity.onPageMessage(
+            report("https://m.facebook.com/reel/?wtsid=SECRETVALUE", ok = false, videos = """[{"on":false,"w":0,"h":0,"src":"none"}]"""),
+        )
+        val text = activity.buildReport(page = null)
+        assertTrue(text.contains("Spool ${BuildConfig.VERSION_NAME}"))
+        assertTrue(text.contains("Signed in: false"))
+        assertTrue(text.contains("page reel=false"))
+        assertTrue(text.contains("https://m.facebook.com/reel/?wtsid"))
+        assertTrue(text.contains("video off-screen 0x0"))
+        assertFalse(text.contains("SECRETVALUE"))
+    }
+
+    @Test
+    fun reelsAreNotSentAnywhereUnlessCasting() {
+        val activity = launch()
+        Diagnostics.clear()
+        activity.onPageMessage("""{"t":"reel","src":"https://video.xx.fbcdn.net/v.mp4","title":"x","pos":1.5}""")
+        assertFalse(Diagnostics.dump().contains("cast"))
+    }
+
+    @Test
+    fun pageMessagesReachClipboardAndShareSheet() {
+        val activity = launch()
+        val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val link = "https://www.facebook.com/reel/29534704626187303/?mibextid=k7lLrc"
+
+        activity.onPageMessage("""{"t":"copy","text":"$link"}""")
+        assertEquals(link, clipboard.primaryClip!!.getItemAt(0).text.toString())
+
+        activity.onPageMessage("""{"t":"share","title":"A reel","text":"Look","url":"$link"}""")
+        val chooser = shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals(Intent.ACTION_SEND, send.action)
+        assertEquals("Look\n$link", send.getStringExtra(Intent.EXTRA_TEXT))
+
+        // Junk from the page is ignored.
+        activity.onPageMessage("not json")
+        activity.onPageMessage("""{"t":"launch","text":"x"}""")
+        activity.onPageMessage("""{"t":"share","text":"","url":""}""")
+        activity.onPageMessage(null)
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+}

@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingTop="20dp"
+        android:paddingBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="12dp">
+
+            <ImageView
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_spool"
+                app:tint="@color/accent" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_name"
+                    android:textColor="@color/on_surface"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/menu_tagline"
+                    android:textColor="@color/on_surface_muted"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/menu_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/on_surface_muted"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/menu_reels"
+            style="@style/MenuRow"
+            android:text="@string/menu_reels"
+            app:drawableStartCompat="@drawable/ic_play" />
+
+        <TextView
+            android:id="@+id/menu_reload"
+            style="@style/MenuRow"
+            android:text="@string/menu_reload"
+            app:drawableStartCompat="@drawable/ic_refresh" />
+
+        <TextView
+            android:id="@+id/menu_browser"
+            style="@style/MenuRow"
+            android:text="@string/menu_browser"
+            app:drawableStartCompat="@drawable/ic_open_in_new" />
+
+        <LinearLayout
+            android:id="@+id/menu_cast"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:minHeight="52dp"
+            android:orientation="horizontal"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:drawablePadding="20dp"
+                android:gravity="center_vertical"
+                android:text="@string/menu_cast"
+                android:textColor="@color/on_surface"
+                android:textSize="16sp"
+                app:drawableStartCompat="@drawable/ic_cast"
+                app:drawableTint="@color/on_surface_muted" />
+
+            <TextView
+                android:id="@+id/menu_cast_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/accent"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <View style="@style/MenuDivider" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/menu_clear"
+            style="@style/MenuRow"
+            android:text="@string/menu_clear"
+            app:drawableStartCompat="@drawable/ic_clear_view" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/menu_skip_ads"
+            style="@style/MenuRow"
+            android:text="@string/menu_skip_ads"
+            app:drawableStartCompat="@drawable/ic_block" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/menu_sound"
+            style="@style/MenuRow"
+            android:text="@string/menu_sound"
+            app:drawableStartCompat="@drawable/ic_volume" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/menu_advance"
+            style="@style/MenuRow"
+            android:text="@string/menu_advance"
+            app:drawableStartCompat="@drawable/ic_skip_next" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/menu_awake"
+            style="@style/MenuRow"
+            android:text="@string/menu_awake"
+            app:drawableStartCompat="@drawable/ic_eye" />
+
+        <LinearLayout
+            android:id="@+id/menu_break"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:minHeight="52dp"
+            android:orientation="horizontal"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:drawablePadding="20dp"
+                android:gravity="center_vertical"
+                android:text="@string/menu_break"
+                android:textColor="@color/on_surface"
+                android:textSize="16sp"
+                app:drawableStartCompat="@drawable/ic_timer"
+                app:drawableTint="@color/on_surface_muted" />
+
+            <TextView
+                android:id="@+id/menu_break_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/accent"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <View style="@style/MenuDivider" />
+
+        <TextView
+            android:id="@+id/menu_account"
+            style="@style/MenuRow"
+            android:text="@string/menu_log_in"
+            app:drawableStartCompat="@drawable/ic_person" />
+
+        <TextView
+            android:id="@+id/menu_diagnostics"
+            style="@style/MenuRow"
+            android:text="@string/menu_diagnostics"
+            app:drawableStartCompat="@drawable/ic_report" />
+
+        <TextView
+            android:id="@+id/menu_about"
+            style="@style/MenuRow"
+            android:text="@string/menu_about"
+            app:drawableStartCompat="@drawable/ic_info" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
