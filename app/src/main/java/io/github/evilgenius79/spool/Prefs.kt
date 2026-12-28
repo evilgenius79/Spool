@@ -41,15 +41,25 @@ class Prefs(context: Context) {
         get() = store.getBoolean("intro", false)
         set(value) = store.edit { putBoolean("intro", value) }
 
-    /** Which screen edge the menu button rests on. */
-    var handleOnRight: Boolean
-        get() = store.getBoolean("handleRight", false)
-        set(value) = store.edit { putBoolean("handleRight", value) }
+    /** Show the floating button that saves the reel on screen (Android 10 and newer). */
+    var saveButton: Boolean
+        get() = store.getBoolean("saveButton", true)
+        set(value) = store.edit { putBoolean("saveButton", value) }
 
-    /** Menu button height on screen, 0 (top) to 1 (bottom). */
-    var handleY: Float
-        get() = store.getFloat("handleY", 0.36f)
-        set(value) = store.edit { putFloat("handleY", value) }
+    private inner class Spot(private val key: String, private val startY: Float) : MenuHandle.Position {
+        override var onRight: Boolean
+            get() = store.getBoolean(key + "Right", false)
+            set(value) = store.edit { putBoolean(key + "Right", value) }
+        override var y: Float
+            get() = store.getFloat(key + "Y", startY)
+            set(value) = store.edit { putFloat(key + "Y", value) }
+    }
+
+    /** Where the menu button rests. */
+    val menuSpot: MenuHandle.Position = Spot("handle", 0.36f)
+
+    /** Where the save button rests: at first just below the menu button. */
+    val saveSpot: MenuHandle.Position = Spot("save", 0.46f)
 
     /**
      * The Facebook address that last showed reels, kept separately for signed-in and

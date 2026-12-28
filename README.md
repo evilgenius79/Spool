@@ -25,6 +25,7 @@ It installs over 1.0.0 and keeps your sign-in.
 | Opens in Reels | Shows Facebook's mobile Reels viewer in a full-screen WebView. Once signed in, Facebook's home feed is swapped for Reels, so the app stays Reels-only. |
 | Finds the reels | Signed-in and signed-out Facebook are different sites, and the address that plays reels for one can be blank for the other. Spool tries a short list of addresses, lets the page say whether a reel appeared, and remembers what worked. |
 | Cast to TV | Sends the reel on screen to a Chromecast or Google TV and keeps the phone as a silent remote: swipe on the phone, the TV follows. Needs Google Play services. |
+| Save a reel | A second floating button (download arrow) saves the reel on screen to the phone's `Movies/Spool` folder, where the gallery shows it. A ring runs round the button while it saves. Needs Android 10 or newer; the menu's "Save button" switch hides it. No extra permission. |
 | Diagnostics | Menu > Diagnostics shows what the WebView and the page did, to copy or share when something is wrong. Addresses appear without their query values; cookies, passwords and page text are never in it. |
 | Clear view | On by default: Facebook's captions, buttons, header and prompts are hidden so only the video shows. Swiping and tap-to-pause still work. Switch it off in the menu to like, share or read a caption. |
 | No "use the app" prompts | The "Open app" button is hidden and "Facebook is better on the app"-style pop-ups are closed, in either view. Found by their label text, so English only. |
@@ -146,11 +147,20 @@ It never matches class names or text in any language.
 - `spool.js` runs inside Facebook pages: sound, auto-advance, clipboard and share bridges,
   the page report, and the video address for casting. It reaches the app through
   `WebViewCompat.addWebMessageListener`, which is only exposed to `facebook.com` origins.
-  The app accepts four messages: copy this text, share this text, here is what this page
-  holds, here is the reel's video file.
+  The app accepts five messages: copy this text, share this text, here is what this page
+  holds, here is the reel's video file, here is a line for the diagnostics log. The save
+  button asks the other way round: the app asks the page which file the reel plays.
 - `EntryFinder.kt` is the search for an address that shows reels (pure logic, unit-tested).
 - `CastController.kt` and `CastOptionsProvider.kt` are the Google Cast sender. Reels go to
   Google's stock Default Media Receiver by URL, on repeat, so no receiver app is registered.
+- `ReelFetch.kt` and `ReelSaver.kt` are the save button's work. The page is asked which
+  video file the reel on screen plays (the same address casting uses, and it must be an
+  https file on `fbcdn.net`); `ReelFetch` downloads it with the app's user agent and no
+  cookies, refusing redirects and anything that is not a video; `ReelSaver` adds it to
+  the media store as a pending file in `Movies/Spool`, releases it when it is complete,
+  and removes it if the download fails. A reel Spool has already saved is not fetched
+  again. Checked 28 December 2026 on both Facebook players: the file is one MP4 with
+  H.264 picture (720x1280) and AAC sound, 6.6 MB for 25 seconds.
 - `Diagnostics.kt` is the in-memory log behind Menu > Diagnostics.
 - `MenuSheet.kt`, `MenuHandle.kt`, `BreakTimer.kt`, `Prefs.kt` are the menu, its button,
   the reminder, and the settings.
@@ -227,6 +237,12 @@ If a check fails, the fix belongs in `spool.js`.
   were taken out of the list ("ads found=2 removed=2"); found but not removed means the
   "keep scrolling" fallback was used.
 - Reel audio stops when Spool leaves the screen (no background or picture-in-picture play).
+- Saving has not been run on a phone. The download and the requests made to the media
+  store are unit-tested (the latter against Robolectric's stand-in store), and the file
+  address is checked live; that the gallery then shows the file is untested. A save runs
+  inside the app, so leaving Spool while the ring is still turning can cut it short. The
+  quality is whatever file Facebook hands the page (720p in the checks). Saved reels are
+  other people's videos: keep them for your own viewing.
 - Casting has not been run against a real Chromecast. A reel whose page offers no plain
   video file cannot be cast; Spool says so, and Android's own screen mirroring still
   works. The TV restarts

@@ -38,6 +38,9 @@ object PageScript {
     /** Evaluates to a JSON array string of reel or video ids the page mentions. */
     const val IDS = "JSON.stringify(window.__spool?window.__spool.ids():[])"
 
+    /** Evaluates to a JSON string naming the video file and id of the reel on screen. */
+    const val CURRENT = "JSON.stringify(window.__spool?window.__spool.current():null)"
+
     /** Pause playback when the app leaves the screen, and pick it up again afterwards. */
     const val BACKGROUND = "window.__spool&&window.__spool.background()"
     const val FOREGROUND = "window.__spool&&window.__spool.foreground()"

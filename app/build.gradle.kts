@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.evilgenius79.spool"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.4.1"
+        versionCode = 9
+        versionName = "1.5.0"
     }
 
     signingConfigs {

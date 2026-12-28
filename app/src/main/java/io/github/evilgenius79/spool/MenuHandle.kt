@@ -7,15 +7,24 @@ import android.view.ViewConfiguration
 import kotlin.math.hypot
 
 /**
- * The small floating button that opens the menu. It rests half-transparent against a
- * screen edge, can be dragged to either edge at any height, and remembers where it was put.
+ * A small floating button: the one that opens the menu, and the one that saves the reel
+ * on screen. It rests half-transparent against a screen edge, can be dragged to either
+ * edge at any height, and remembers where it was put.
  */
 class MenuHandle(
     val view: View,
     private val parent: View,
-    private val prefs: Prefs,
+    private val position: Position,
     private val onTap: () -> Unit,
 ) {
+    /** Where a button rests; kept in [Prefs]. */
+    interface Position {
+        var onRight: Boolean
+
+        /** Height on screen, 0 (top) to 1 (bottom). */
+        var y: Float
+    }
+
     private val slop = ViewConfiguration.get(view.context).scaledTouchSlop
     private val margin = 8 * view.resources.displayMetrics.density
     private var downX = 0f
@@ -39,14 +48,14 @@ class MenuHandle(
     private val roomY get() =
         (parent.height - parent.paddingTop - parent.paddingBottom - view.height).toFloat()
 
-    private fun restingX(): Float = if (prefs.handleOnRight) roomX - margin else margin
+    private fun restingX(): Float = if (position.onRight) roomX - margin else margin
 
     private fun clampY(y: Float): Float = y.coerceIn(margin, maxOf(margin, roomY - margin))
 
     private fun place() {
         if (parent.width == 0 || view.width == 0) return
         view.translationX = restingX()
-        view.translationY = clampY(prefs.handleY * roomY)
+        view.translationY = clampY(position.y * roomY)
     }
 
     @SuppressLint("ClickableViewAccessibility") // performClick() is called for taps below
@@ -76,8 +85,8 @@ class MenuHandle(
                 MotionEvent.ACTION_UP -> {
                     if (dragging) {
                         dragging = false
-                        prefs.handleOnRight = view.translationX > roomX / 2
-                        if (roomY > 0) prefs.handleY = view.translationY / roomY
+                        position.onRight = view.translationX > roomX / 2
+                        if (roomY > 0) position.y = view.translationY / roomY
                         view.animate().translationX(restingX()).setDuration(150).start()
                     } else {
                         view.performClick()

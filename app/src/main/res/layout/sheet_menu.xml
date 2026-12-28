@@ -122,6 +122,12 @@
             app:drawableStartCompat="@drawable/ic_block" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/menu_save"
+            style="@style/MenuRow"
+            android:text="@string/menu_save"
+            app:drawableStartCompat="@drawable/ic_download" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/menu_sound"
             style="@style/MenuRow"
             android:text="@string/menu_sound"

@@ -11,6 +11,14 @@
     <string name="menu_browser">Open this page in browser</string>
     <string name="menu_clear">Clear view (video only)</string>
     <string name="menu_skip_ads">Remove sponsored reels</string>
+    <string name="menu_save">Save button</string>
+    <string name="save_button">Save this reel</string>
+    <string name="saving">Saving reel\u2026</string>
+    <string name="saved">Saved to %1$s</string>
+    <string name="already_saved">Already saved in %1$s</string>
+    <string name="already_saving">Already saving this reel</string>
+    <string name="no_reel_to_save">No reel on screen to save</string>
+    <string name="save_failed">Couldn\'t save this reel: %1$s</string>
     <string name="menu_sound">Start with sound</string>
     <string name="menu_advance">Auto-advance when a reel ends</string>
     <string name="menu_awake">Keep screen awake</string>

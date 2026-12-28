@@ -38,6 +38,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.createBitmap
@@ -73,6 +74,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusPanel: View
     private lateinit var fullscreen: FrameLayout
     private lateinit var handle: MenuHandle
+    private lateinit var saveHandle: MenuHandle
+    private var saver: ReelSaver? = null
 
     private var documentStartScript: ScriptHandler? = null
     private var injectPerPage = false
@@ -134,7 +137,9 @@ class MainActivity : AppCompatActivity() {
         progress = findViewById(R.id.progress)
         statusPanel = findViewById(R.id.status_panel)
         fullscreen = findViewById(R.id.fullscreen)
-        handle = MenuHandle(findViewById(R.id.handle), root, prefs) { showMenu() }
+        handle = MenuHandle(findViewById(R.id.handle), root, prefs.menuSpot) { showMenu() }
+        saveHandle = MenuHandle(findViewById(R.id.save), root, prefs.saveSpot) { saveReel() }
+        showSaveButton()
 
         applyInsets()
         setUpWeb()
@@ -204,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         fileCallback = null
         handler.removeCallbacksAndMessages(null)
         castController?.release()
+        saver?.close()
         if (::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.destroy()
@@ -369,6 +375,79 @@ class MainActivity : AppCompatActivity() {
         web.evaluateJavascript(PageScript.update(prefs, casting), null)
         applyKeepAwake()
         breakTimer.configure(prefs.breakMinutes)
+        showSaveButton()
+    }
+
+    // ---- saving the reel on screen --------------------------------------------------
+
+    private fun showSaveButton() {
+        saveHandle.view.isVisible = prefs.saveButton && customView == null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    }
+
+    /**
+     * Asks the page which video file the reel on screen plays, and saves that file to
+     * Movies/Spool. The address must be a plain https file on Facebook's CDN, the same
+     * test as for casting; whatever else a page might answer is not fetched.
+     */
+    private fun saveReel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        web.evaluateJavascript(PageScript.CURRENT) { value -> onReelToSave(decodeJsString(value)) }
+    }
+
+    @VisibleForTesting
+    @RequiresApi(Build.VERSION_CODES.Q)
+    internal fun onReelToSave(answer: String?) {
+        val reel = try {
+            JSONObject(answer ?: "")
+        } catch (e: JSONException) {
+            null
+        }
+        val file = reel?.optString("file").orEmpty()
+        if (!Links.isCastable(file)) {
+            Diagnostics.log("save: no file for the reel on screen")
+            Toast.makeText(this, R.string.no_reel_to_save, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val id = reel?.optString("id").orEmpty().ifEmpty { null }
+        val saver = saver ?: ReelSaver(this, { web.settings.userAgentString }, saveListener).also { saver = it }
+        val message = when (saver.save(file, id)) {
+            ReelSaver.Start.STARTED -> {
+                Diagnostics.log("save: started ${Links.redact(file)}")
+                getString(R.string.saving)
+            }
+            ReelSaver.Start.ALREADY_SAVED -> getString(R.string.already_saved, ReelSaver.FOLDER)
+            ReelSaver.Start.ALREADY_SAVING -> getString(R.string.already_saving)
+            ReelSaver.Start.BAD_ADDRESS -> getString(R.string.no_reel_to_save)
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private val saveListener = object : ReelSaver.Listener {
+        override fun onSaveProgress(waiting: Int, fraction: Float?) {
+            val ring = findViewById<CircularProgressIndicator>(R.id.save_progress)
+            if (waiting == 0) {
+                ring.isVisible = false
+                return
+            }
+            if (fraction != null) {
+                ring.setProgressCompat((fraction * 100).toInt(), true)
+            } else if (!ring.isVisible) {
+                // Only while hidden: the indicator refuses to turn indeterminate on screen.
+                ring.isIndeterminate = true
+            }
+            ring.isVisible = true
+        }
+
+        override fun onSaved(name: String, bytes: Long) {
+            Diagnostics.log("save: done, ${bytes / 1024} KB")
+            Toast.makeText(this@MainActivity, getString(R.string.saved, ReelSaver.FOLDER), Toast.LENGTH_SHORT).show()
+        }
+
+        override fun onSaveFailed(reason: String) {
+            Diagnostics.log("save: failed, $reason")
+            Toast.makeText(this@MainActivity, getString(R.string.save_failed, reason), Toast.LENGTH_LONG).show()
+        }
     }
 
     @VisibleForTesting
@@ -748,6 +827,7 @@ class MainActivity : AppCompatActivity() {
             )
             fullscreen.isVisible = true
             handle.view.isVisible = false
+            saveHandle.view.isVisible = false
             WindowCompat.getInsetsController(window, root).apply {
                 systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -786,6 +866,7 @@ class MainActivity : AppCompatActivity() {
         fullscreen.removeView(view)
         fullscreen.isVisible = false
         handle.view.isVisible = true
+        showSaveButton()
         customView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
@@ -854,6 +935,7 @@ class MainActivity : AppCompatActivity() {
         appendLine("Signed in: $loggedIn. Bridge: $bridgeReady. Script at page start: $scriptAtStart. Page reports seen: $pageReportSeen. Hints set: $hintsSet")
         appendLine(
             "Sound ${prefs.startWithSound}, advance ${prefs.autoAdvance}, clear ${prefs.clearView}, skip ads ${prefs.skipSponsored}, awake ${prefs.keepAwake}, " +
+                "save button ${prefs.saveButton}, " +
                 "break ${prefs.breakMinutes}, casting $casting",
         )
         appendLine("Remembered entry: ${Links.redact(prefs.entry(loggedIn))} viaId=${prefs.entryViaId(loggedIn)}")

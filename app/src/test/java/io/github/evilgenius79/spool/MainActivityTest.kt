@@ -402,4 +402,38 @@ class MainActivityTest {
         activity.onPageMessage(null)
         assertNull(shadowOf(app).nextStartedActivity)
     }
+
+    @Test
+    fun `the save button shows by default and the menu switch hides it`() {
+        val activity = launch()
+        val save = activity.findViewById<View>(R.id.save)
+        assertEquals(View.VISIBLE, save.visibility)
+
+        activity.findViewById<View>(R.id.handle).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val sheet = ShadowDialog.getLatestDialog() as BottomSheetDialog
+        sheet.findViewById<MaterialSwitch>(R.id.menu_save)!!.isChecked = false
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(Prefs(app).saveButton)
+        assertEquals(View.GONE, save.visibility)
+        Prefs(app).saveButton = true
+    }
+
+    @Test
+    fun `only a video file on Facebook's CDN is taken for saving`() {
+        val activity = launch()
+        fun toastAfter(answer: String?): String {
+            activity.onReelToSave(answer)
+            shadowOf(Looper.getMainLooper()).idle()
+            return org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        }
+        val none = activity.getString(R.string.no_reel_to_save)
+        assertEquals(none, toastAfter(null))
+        assertEquals(none, toastAfter("""{"file":"","id":""}"""))
+        assertEquals(none, toastAfter("""{"file":"https://evil.example/reel.mp4","id":"1234567890"}"""))
+        assertEquals(none, toastAfter("""{"file":"http://video.xx.fbcdn.net/v/reel.mp4","id":"1234567890"}"""))
+        assertEquals(none, toastAfter("""{"file":"https://fbcdn.net.evil.example/reel.mp4","id":"1234567890"}"""))
+        assertEquals(none, toastAfter("""{"file":"blob:https://m.facebook.com/abc","id":"1234567890"}"""))
+        assertTrue(shadowOf(app.contentResolver).insertStatements.isEmpty())
+    }
 }

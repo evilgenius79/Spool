@@ -679,7 +679,18 @@
       };
     },
     describe: describe,
-    ids: findIds
+    ids: findIds,
+    // The reel on screen, for the save button: its video file (as for casting) and the
+    // id Facebook gives it where it gives one. An ad has neither.
+    current: function () {
+      var v = currentVideo(), file = '', id = '';
+      if (v && !v.closest('[' + AD + ']')) {
+        file = fileOf(v);
+        var named = v.closest('[data-video-id]');
+        id = named ? named.getAttribute('data-video-id') || '' : '';
+      }
+      return { file: isFile(file) ? file : '', id: /^\d{5,24}$/.test(id) ? id : '' };
+    }
   };
 
   // When injected after the page has started (older WebViews), catch up.

@@ -270,10 +270,46 @@ async def place(p, chrome, want_second_player=False):
     await b.close()
 
 
+async def saving(p, pg):
+    """What the save button asks the page, and whether that address is a whole video."""
+    cur = await pg.evaluate("()=>window.__spool.current()")
+    second = await pg.evaluate("()=>document.querySelectorAll('[data-video-id]').length") > 0
+    check("current() names the reel's video file on Facebook's CDN",
+          cur["file"].startswith("https://") and ".fbcdn.net/" in cur["file"], cur["file"][:60])
+    if second:
+        check("and the reel's id (the second player names its reels)", cur["id"].isdigit(), cur["id"])
+    if not cur["file"]:
+        return
+    # As the app fetches it: its own agent, no cookies, no referer.
+    plain = await p.request.new_context(user_agent=UA)
+    resp = await plain.get(cur["file"])
+    body = await resp.body()
+    check("that address answers a plain request with an MP4 holding picture and sound",
+          resp.status == 200 and resp.headers.get("content-type", "").startswith("video/mp4")
+          and body[4:8] == b"ftyp" and b"vide" in body and b"soun" in body,
+          (resp.status, resp.headers.get("content-type"), len(body)))
+    await plain.dispose()
+
+
 async def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     chrome = args[0] if args else "/usr/bin/google-chrome"
     async with async_playwright() as p:
+        if "--save" in sys.argv:
+            # Only the save lookup, on whichever players Facebook serves in a few loads.
+            seen = set()
+            for attempt in range(40):
+                if len(seen) == 2:
+                    break
+                b, pg = await page(p, chrome, {"sound": True, "advance": False, "clean": True})
+                kind = "second" if await pg.evaluate("()=>document.querySelectorAll('[data-video-id]').length") else "common"
+                if kind not in seen and await pg.evaluate("()=>document.querySelectorAll('video').length"):
+                    seen.add(kind)
+                    print("-- %s player" % kind)
+                    await saving(p, pg)
+                await b.close()
+            print("\n%d/%d checks passed" % (sum(results), len(results)))
+            sys.exit(0 if all(results) else 1)
         if "--ads-second-player" in sys.argv:
             # Facebook serves one of two players at random; the signed-in site uses the
             # rarer one. This keeps reloading until it gets that one, then runs section 7.
@@ -303,6 +339,7 @@ async def main():
               len(on) >= 1 and all(v["w"] > 0 and v["h"] > 0 and v["err"] == 0 for v in on), on)
         ids = await pg.evaluate("()=>window.__spool.ids()")
         check("reel ids can be read out of the page", len(ids) >= 1 and all(i.isdigit() for i in ids), ids)
+        await saving(p, pg)
         # casting: the phone goes quiet and names the reel's video file
         await pg.evaluate("()=>{window.__msgs=[];window.__spool.set({casting:true})}"); await pg.wait_for_timeout(800)
         s = await pg.evaluate(VIS)

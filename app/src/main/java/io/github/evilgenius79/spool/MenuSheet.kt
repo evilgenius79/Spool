@@ -1,8 +1,10 @@
 package io.github.evilgenius79.spool
 
 import android.app.Activity
+import android.os.Build
 import android.view.View
 import android.widget.TextView
+import androidx.core.view.isVisible
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -61,6 +63,9 @@ class MenuSheet(
         toggle(R.id.menu_awake, prefs.keepAwake) { prefs.keepAwake = it }
         toggle(R.id.menu_clear, prefs.clearView) { prefs.clearView = it }
         toggle(R.id.menu_skip_ads, prefs.skipSponsored) { prefs.skipSponsored = it }
+        // Saving needs Android 10; on older phones the switch would do nothing.
+        toggle(R.id.menu_save, prefs.saveButton) { prefs.saveButton = it }.isVisible =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
         val breakValue = find<TextView>(R.id.menu_break_value)
         fun showBreak() {

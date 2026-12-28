@@ -108,4 +108,35 @@
         android:padding="10dp"
         android:src="@drawable/ic_spool"
         app:tint="@color/on_surface" />
+
+    <!-- Saves the reel on screen. A ring runs round it while a save is under way. -->
+    <FrameLayout
+        android:id="@+id/save"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/handle_bg"
+        android:contentDescription="@string/save_button"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:padding="11dp"
+            android:src="@drawable/ic_download"
+            app:tint="@color/on_surface" />
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/save_progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:max="100"
+            android:visibility="gone"
+            app:indicatorColor="@color/accent"
+            app:indicatorInset="0dp"
+            app:indicatorSize="42dp"
+            app:trackColor="@android:color/transparent"
+            app:trackThickness="3dp" />
+    </FrameLayout>
 </FrameLayout>
