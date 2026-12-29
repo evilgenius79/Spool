@@ -75,7 +75,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fullscreen: FrameLayout
     private lateinit var handle: MenuHandle
     private lateinit var saveHandle: MenuHandle
+    private lateinit var sendHandle: MenuHandle
+    private lateinit var seekStrip: SeekStrip
     private var saver: ReelSaver? = null
+    private var lastSeekAt = 0L
 
     private var documentStartScript: ScriptHandler? = null
     private var injectPerPage = false
@@ -139,6 +142,10 @@ class MainActivity : AppCompatActivity() {
         fullscreen = findViewById(R.id.fullscreen)
         handle = MenuHandle(findViewById(R.id.handle), root, prefs.menuSpot) { showMenu() }
         saveHandle = MenuHandle(findViewById(R.id.save), root, prefs.saveSpot) { saveReel() }
+        sendHandle = MenuHandle(findViewById(R.id.send), root, prefs.sendSpot) { sendReel() }
+        seekStrip = findViewById(R.id.seek)
+        (root as SeekLayout).strip = seekStrip
+        (root as SeekLayout).listener = seekListener
         showSaveButton()
 
         applyInsets()
@@ -380,9 +387,80 @@ class MainActivity : AppCompatActivity() {
 
     // ---- saving the reel on screen --------------------------------------------------
 
+    /** Shows or hides the save button, the Messenger button and the seek bar. */
     private fun showSaveButton() {
         saveHandle.view.isVisible = prefs.saveButton && customView == null &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        sendHandle.view.isVisible = prefs.messengerButton && customView == null
+        showSeekBar()
+    }
+
+    // ---- seek bar -------------------------------------------------------------------
+
+    private fun showSeekBar() {
+        val on = prefs.seekBar && customView == null && seekStrip.hasReel
+        seekStrip.isVisible = on
+        (root as SeekLayout).seekEnabled = on
+    }
+
+    /** The page saying where playback is; a duration of zero means no reel is on screen. */
+    private fun onReelTime(message: JSONObject) {
+        seekStrip.report(
+            position = message.optDouble("pos", 0.0).toFloat(),
+            duration = message.optDouble("dur", 0.0).toFloat(),
+            playing = message.optBoolean("playing"),
+            rate = message.optDouble("rate", 1.0).toFloat(),
+        )
+        showSeekBar()
+    }
+
+    private val seekListener = object : SeekLayout.Listener {
+        override fun onSeek(fraction: Float, last: Boolean) {
+            // While the finger moves, a few seeks a second are plenty; the last always goes.
+            val now = SystemClock.elapsedRealtime()
+            if (!last && now - lastSeekAt < SEEK_GAP_MS) return
+            lastSeekAt = now
+            web.evaluateJavascript(PageScript.seek(fraction), null)
+        }
+    }
+
+    // ---- sending the reel on screen to Messenger ------------------------------------
+
+    /**
+     * Hands the reel's public link to the Messenger app, which shows its own list of
+     * chats to send it to. Spool never sees the chats or sends anything itself.
+     */
+    private fun sendReel() {
+        web.evaluateJavascript(PageScript.CURRENT) { value -> onReelToSend(decodeJsString(value)) }
+    }
+
+    @VisibleForTesting
+    internal fun onReelToSend(answer: String?) {
+        val id = try {
+            JSONObject(answer ?: "").optString("id")
+        } catch (e: JSONException) {
+            ""
+        }
+        val link = Links.reelLink(id)
+        if (link == null) {
+            Diagnostics.log("send: no id for the reel on screen")
+            Toast.makeText(this, R.string.no_reel_to_send, Toast.LENGTH_LONG).show()
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+        try {
+            startActivity(Intent(send).setPackage(MESSENGER_PACKAGE))
+            Diagnostics.log("send: handed to Messenger")
+        } catch (e: ActivityNotFoundException) {
+            // No Messenger on this phone: offer every app that takes a link instead.
+            Diagnostics.log("send: no Messenger, showing the share sheet")
+            Toast.makeText(this, R.string.no_messenger, Toast.LENGTH_SHORT).show()
+            try {
+                startActivity(Intent.createChooser(send, null))
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     /**
@@ -485,6 +563,8 @@ class MainActivity : AppCompatActivity() {
             "note" -> Diagnostics.note(message.optString("text"))
 
             "reel" -> onReelForCast(message)
+
+            "time" -> onReelTime(message)
         }
     }
 
@@ -739,6 +819,9 @@ class MainActivity : AppCompatActivity() {
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             Diagnostics.log("start ${Links.redact(url)}")
             loadFailed = false
+            // A new page: whatever reel the bar was showing is gone.
+            seekStrip.report(0f, 0f, playing = false, rate = 1f)
+            showSeekBar()
             injectIfNeeded(url)
         }
 
@@ -828,6 +911,8 @@ class MainActivity : AppCompatActivity() {
             fullscreen.isVisible = true
             handle.view.isVisible = false
             saveHandle.view.isVisible = false
+            sendHandle.view.isVisible = false
+            showSeekBar()
             WindowCompat.getInsetsController(window, root).apply {
                 systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -935,7 +1020,7 @@ class MainActivity : AppCompatActivity() {
         appendLine("Signed in: $loggedIn. Bridge: $bridgeReady. Script at page start: $scriptAtStart. Page reports seen: $pageReportSeen. Hints set: $hintsSet")
         appendLine(
             "Sound ${prefs.startWithSound}, advance ${prefs.autoAdvance}, clear ${prefs.clearView}, skip ads ${prefs.skipSponsored}, awake ${prefs.keepAwake}, " +
-                "save button ${prefs.saveButton}, " +
+                "save button ${prefs.saveButton}, messenger button ${prefs.messengerButton}, seek bar ${prefs.seekBar}, " +
                 "break ${prefs.breakMinutes}, casting $casting",
         )
         appendLine("Remembered entry: ${Links.redact(prefs.entry(loggedIn))} viaId=${prefs.entryViaId(loggedIn)}")
@@ -1024,6 +1109,12 @@ class MainActivity : AppCompatActivity() {
         const val HOME_REDIRECT_GAP_MS = 15_000L
         const val MAX_SHARED_CHARS = 4000
         const val SHARE_GAP_MS = 1000L
+
+        /** At most this often is the page asked to seek while a finger is still dragging. */
+        const val SEEK_GAP_MS = 120L
+
+        /** Facebook's Messenger app. It takes a shared link and shows its list of chats. */
+        const val MESSENGER_PACKAGE = "com.facebook.orca"
 
         /** Longer than the page script's own 25 s limit for reporting. */
         const val FINDER_PAGE_TIMEOUT_MS = 40_000L

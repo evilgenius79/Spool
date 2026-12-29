@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<io.github.evilgenius79.spool.SeekLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
     android:layout_width="match_parent"
@@ -109,6 +109,30 @@
         android:src="@drawable/ic_spool"
         app:tint="@color/on_surface" />
 
+    <!--
+        Shows how far through the reel playback is. It never takes a touch itself: the
+        frame around everything (SeekLayout) picks out a sideways drag along the bottom.
+    -->
+    <io.github.evilgenius79.spool.SeekStrip
+        android:id="@+id/seek"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_gravity="bottom"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <!-- Sends the reel on screen to a Messenger chat. -->
+    <ImageView
+        android:id="@+id/send"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/handle_bg"
+        android:contentDescription="@string/send_button"
+        android:padding="11dp"
+        android:src="@drawable/ic_send"
+        android:visibility="gone"
+        app:tint="@color/on_surface" />
+
     <!-- Saves the reel on screen. A ring runs round it while a save is under way. -->
     <FrameLayout
         android:id="@+id/save"
@@ -139,4 +163,4 @@
             app:trackColor="@android:color/transparent"
             app:trackThickness="3dp" />
     </FrameLayout>
-</FrameLayout>
+</io.github.evilgenius79.spool.SeekLayout>

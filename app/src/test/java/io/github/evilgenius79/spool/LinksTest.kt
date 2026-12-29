@@ -259,4 +259,11 @@ class LinksTest {
             Links.browserUserAgent("Mozilla/5.0 (Linux; Android 9; wv) Gecko/20100101 Version/4.0 Other/1.0"),
         )
     }
+
+    @Test
+    fun `a reel's link is built from its id and nothing else`() {
+        assertEquals("https://www.facebook.com/reel/2309565732957288/", Links.reelLink("2309565732957288"))
+        for (bad in listOf(null, "", "123", "12345678901234567890123456789", "23095 65732", "2309565732957288/../x", "abc2309565732957288"))
+            assertNull(bad.toString(), Links.reelLink(bad))
+    }
 }

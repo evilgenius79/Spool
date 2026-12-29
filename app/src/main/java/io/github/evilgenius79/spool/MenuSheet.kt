@@ -63,6 +63,8 @@ class MenuSheet(
         toggle(R.id.menu_awake, prefs.keepAwake) { prefs.keepAwake = it }
         toggle(R.id.menu_clear, prefs.clearView) { prefs.clearView = it }
         toggle(R.id.menu_skip_ads, prefs.skipSponsored) { prefs.skipSponsored = it }
+        toggle(R.id.menu_send, prefs.messengerButton) { prefs.messengerButton = it }
+        toggle(R.id.menu_seek, prefs.seekBar) { prefs.seekBar = it }
         // Saving needs Android 10; on older phones the switch would do nothing.
         toggle(R.id.menu_save, prefs.saveButton) { prefs.saveButton = it }.isVisible =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q

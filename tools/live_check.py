@@ -127,9 +127,9 @@ async def page(p, chrome, cfg):
     ctx = await b.new_context(user_agent=UA, viewport={"width": 412, "height": 915}, is_mobile=True,
                               has_touch=True, locale="en-US")
     pg = await ctx.new_page()
-    slot = '/*CONFIG*/{"sound":true,"advance":false,"casting":false,"clean":true,"skipAds":true}/*END*/'
+    slot = '/*CONFIG*/{"sound":true,"advance":false,"casting":false,"clean":true,"skipAds":true,"seek":true}/*END*/'
     assert slot in SCRIPT, "spool.js config slot changed"
-    src = SCRIPT.replace(slot, json.dumps(dict({"casting": False, "clean": False, "skipAds": True}, **cfg)))
+    src = SCRIPT.replace(slot, json.dumps(dict({"casting": False, "clean": False, "skipAds": True, "seek": True}, **cfg)))
     await pg.add_init_script(BRIDGE + src)
     await pg.goto("https://m.facebook.com/reel/", wait_until="domcontentloaded")
     await pg.wait_for_timeout(8000)
@@ -291,10 +291,58 @@ async def saving(p, pg):
     await plain.dispose()
 
 
+async def seeking(pg):
+    """The seek bar's two halves on the page: saying where playback is, and moving it."""
+    ON = """()=>{const v=[...document.querySelectorAll('video')].find(v=>{const r=v.getBoundingClientRect(),m=innerHeight/2;return r.height>100&&r.top<m&&r.bottom>m});
+      return v?{t:v.currentTime,dur:v.duration,paused:v.paused}:null}"""
+    v = await pg.evaluate(ON)
+    second = await pg.evaluate("()=>document.querySelectorAll('[data-video-id]').length") > 0
+    if v and v["dur"] > 45 and not second:
+        # Seen 29 December 2026: Facebook's own code sets the time back to 0 at once.
+        print("SKIP seek checks (a %d-second reel on the common player, which Facebook resets to its start)" % v["dur"])
+        return
+    await pg.evaluate("()=>window.__spool.seek(0.1)"); await pg.wait_for_timeout(400)
+    await pg.evaluate("()=>{window.__msgs.length=0}"); await pg.wait_for_timeout(2200)
+    times = [m for m in await pg.evaluate("()=>window.__msgs") if m.get("t") == "time"]
+    v = await pg.evaluate(ON)
+    check("the page says where playback is, a few times a second",
+          len(times) >= 4 and all(abs(m["dur"] - v["dur"]) < 0.1 and m["playing"] for m in times)
+          and abs(times[-1]["pos"] - v["t"]) < 1.0, (len(times), times[-1:], v))
+    ok = await pg.evaluate("()=>window.__spool.seek(0.5)"); await pg.wait_for_timeout(700)
+    w = await pg.evaluate(ON)
+    check("seek(0.5) moves the reel to its middle and it plays on from there",
+          ok and 0 <= w["t"] - w["dur"] / 2 < 1.5 and not w["paused"], w)
+    await pg.evaluate("()=>window.__spool.seek(0.05)"); await pg.wait_for_timeout(700)
+    w = await pg.evaluate(ON)
+    check("seek back towards the start works too", 0 <= w["t"] - w["dur"] * 0.05 < 1.5 and not w["paused"], w)
+    await pg.evaluate("()=>window.__spool.seek(1)"); await pg.wait_for_timeout(150)
+    w = await pg.evaluate(ON)
+    check("seek(1) stops just short of the end", w["dur"] - 0.35 <= w["t"] <= w["dur"], w)
+    await pg.evaluate("()=>window.__spool.seek(0.2)")
+
+
 async def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     chrome = args[0] if args else "/usr/bin/google-chrome"
     async with async_playwright() as p:
+        if "--seek" in sys.argv:
+            # Only the seek bar's page side, on whichever players Facebook serves in a few loads.
+            seen = set()
+            for attempt in range(40):
+                if len(seen) == 2:
+                    break
+                b, pg = await page(p, chrome, {"sound": True, "advance": False, "clean": True})
+                kind = "second" if await pg.evaluate("()=>document.querySelectorAll('[data-video-id]').length") else "common"
+                if kind not in seen and await pg.evaluate("()=>document.querySelectorAll('video').length"):
+                    seen.add(kind)
+                    print("-- %s player" % kind)
+                    await seeking(pg)
+                    cur = await pg.evaluate("()=>window.__spool.current()")
+                    if kind == "second":
+                        check("the reel's id is there to build its link from", cur["id"].isdigit(), cur["id"])
+                await b.close()
+            print("\n%d/%d checks passed" % (sum(results), len(results)))
+            sys.exit(0 if all(results) else 1)
         if "--save" in sys.argv:
             # Only the save lookup, on whichever players Facebook serves in a few loads.
             seen = set()
@@ -340,6 +388,7 @@ async def main():
         ids = await pg.evaluate("()=>window.__spool.ids()")
         check("reel ids can be read out of the page", len(ids) >= 1 and all(i.isdigit() for i in ids), ids)
         await saving(p, pg)
+        await seeking(pg)
         # casting: the phone goes quiet and names the reel's video file
         await pg.evaluate("()=>{window.__msgs=[];window.__spool.set({casting:true})}"); await pg.wait_for_timeout(800)
         s = await pg.evaluate(VIS)

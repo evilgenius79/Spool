@@ -46,6 +46,16 @@ class Prefs(context: Context) {
         get() = store.getBoolean("saveButton", true)
         set(value) = store.edit { putBoolean("saveButton", value) }
 
+    /** Show the line along the bottom that scrubs through the reel. */
+    var seekBar: Boolean
+        get() = store.getBoolean("seekBar", true)
+        set(value) = store.edit { putBoolean("seekBar", value) }
+
+    /** Show the floating button that sends the reel on screen to a Messenger chat. */
+    var messengerButton: Boolean
+        get() = store.getBoolean("messengerButton", true)
+        set(value) = store.edit { putBoolean("messengerButton", value) }
+
     private inner class Spot(private val key: String, private val startY: Float) : MenuHandle.Position {
         override var onRight: Boolean
             get() = store.getBoolean(key + "Right", false)
@@ -60,6 +70,9 @@ class Prefs(context: Context) {
 
     /** Where the save button rests: at first just below the menu button. */
     val saveSpot: MenuHandle.Position = Spot("save", 0.46f)
+
+    /** Where the Messenger button rests: at first below the save button. */
+    val sendSpot: MenuHandle.Position = Spot("send", 0.56f)
 
     /**
      * The Facebook address that last showed reels, kept separately for signed-in and

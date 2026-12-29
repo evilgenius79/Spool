@@ -220,12 +220,12 @@ class MainActivityTest {
         fun script(p: Prefs) = PageScript.build(app, p)
         val script = script(prefs)
         prefs.clearView = false
-        assertTrue(script(prefs).contains("""var cfg = {"sound":false,"advance":true,"casting":false,"clean":false,"skipAds":true};"""))
+        assertTrue(script(prefs).contains("""var cfg = {"sound":false,"advance":true,"casting":false,"clean":false,"skipAds":true,"seek":true};"""))
         prefs.clearView = true
-        assertTrue(script(prefs).contains("""var cfg = {"sound":false,"advance":true,"casting":false,"clean":true,"skipAds":true};"""))
+        assertTrue(script(prefs).contains("""var cfg = {"sound":false,"advance":true,"casting":false,"clean":true,"skipAds":true,"seek":true};"""))
         assertFalse(script.contains("/*CONFIG*/"))
         assertEquals(
-            """window.__spool&&window.__spool.set({"sound":false,"advance":true,"casting":true,"clean":true,"skipAds":true})""",
+            """window.__spool&&window.__spool.set({"sound":false,"advance":true,"casting":true,"clean":true,"skipAds":true,"seek":true})""",
             PageScript.update(prefs, casting = true),
         )
     }
@@ -435,5 +435,81 @@ class MainActivityTest {
         assertEquals(none, toastAfter("""{"file":"https://fbcdn.net.evil.example/reel.mp4","id":"1234567890"}"""))
         assertEquals(none, toastAfter("""{"file":"blob:https://m.facebook.com/abc","id":"1234567890"}"""))
         assertTrue(shadowOf(app.contentResolver).insertStatements.isEmpty())
+    }
+
+    @Test
+    fun `the Messenger button hands the reel's link to Messenger`() {
+        val activity = launch()
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.send).visibility)
+        activity.onReelToSend("""{"file":"","id":"2309565732957288"}""")
+        val sent = shadowOf(activity).nextStartedActivity
+        assertEquals(Intent.ACTION_SEND, sent.action)
+        assertEquals("com.facebook.orca", sent.`package`)
+        assertEquals("text/plain", sent.type)
+        assertEquals("https://www.facebook.com/reel/2309565732957288/", sent.getStringExtra(Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun `without Messenger the link goes to the phone's share sheet`() {
+        val activity = launch()
+        // A phone with no Messenger: sending to that package finds nothing. Android's own
+        // share sheet is always there.
+        shadowOf(app).checkActivities(true)
+        shadowOf(app.packageManager).addResolveInfoForIntent(
+            Intent(Intent.ACTION_CHOOSER),
+            android.content.pm.ResolveInfo().apply {
+                activityInfo = android.content.pm.ActivityInfo().apply { packageName = "android"; name = "Chooser" }
+            },
+        )
+        try {
+            activity.onReelToSend("""{"file":"","id":"2309565732957288"}""")
+            val chooser = shadowOf(activity).nextStartedActivity
+            assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+            @Suppress("DEPRECATION")
+            val inner = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+            assertEquals(null, inner.`package`)
+            assertEquals("https://www.facebook.com/reel/2309565732957288/", inner.getStringExtra(Intent.EXTRA_TEXT))
+        } finally {
+            shadowOf(app).checkActivities(false)
+        }
+    }
+
+    @Test
+    fun `a reel with no id is not sent anywhere`() {
+        val activity = launch()
+        for (answer in listOf(null, "not json", """{"file":"https://video.xx.fbcdn.net/a.mp4","id":""}""", """{"id":"12/../3"}""")) {
+            activity.onReelToSend(answer)
+            assertEquals(null, shadowOf(activity).nextStartedActivity)
+            assertEquals(activity.getString(R.string.no_reel_to_send), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        }
+    }
+
+    @Test
+    fun `the seek bar appears when the page reports a reel's time and goes when it has none`() {
+        val activity = launch()
+        val strip = activity.findViewById<SeekStrip>(R.id.seek)
+        val frame = activity.findViewById<SeekLayout>(R.id.root)
+        assertEquals(View.GONE, strip.visibility)
+        assertFalse(frame.seekEnabled)
+
+        activity.onPageMessage("""{"t":"time","pos":5,"dur":20,"playing":false,"rate":1}""")
+        assertEquals(View.VISIBLE, strip.visibility)
+        assertTrue(frame.seekEnabled)
+        assertEquals(0.25f, strip.fraction(), 0.001f)
+
+        activity.onPageMessage("""{"t":"time","dur":0}""")
+        assertEquals(View.GONE, strip.visibility)
+        assertFalse(frame.seekEnabled)
+
+        // Switched off in the menu, it stays away whatever the page says.
+        Prefs(app).seekBar = false
+        try {
+            val quiet = launch()
+            quiet.onPageMessage("""{"t":"time","pos":5,"dur":20,"playing":true,"rate":1}""")
+            assertEquals(View.GONE, quiet.findViewById<View>(R.id.seek).visibility)
+            assertFalse(quiet.findViewById<SeekLayout>(R.id.root).seekEnabled)
+        } finally {
+            Prefs(app).seekBar = true
+        }
     }
 }

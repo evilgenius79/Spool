@@ -128,6 +128,18 @@
             app:drawableStartCompat="@drawable/ic_download" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/menu_send"
+            style="@style/MenuRow"
+            android:text="@string/menu_send"
+            app:drawableStartCompat="@drawable/ic_send" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/menu_seek"
+            style="@style/MenuRow"
+            android:text="@string/menu_seek"
+            app:drawableStartCompat="@drawable/ic_seek" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/menu_sound"
             style="@style/MenuRow"
             android:text="@string/menu_sound"

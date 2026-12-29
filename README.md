@@ -26,6 +26,8 @@ It installs over 1.0.0 and keeps your sign-in.
 | Finds the reels | Signed-in and signed-out Facebook are different sites, and the address that plays reels for one can be blank for the other. Spool tries a short list of addresses, lets the page say whether a reel appeared, and remembers what worked. |
 | Cast to TV | Sends the reel on screen to a Chromecast or Google TV and keeps the phone as a silent remote: swipe on the phone, the TV follows. Needs Google Play services. |
 | Save a reel | A second floating button (download arrow) saves the reel on screen to the phone's `Movies/Spool` folder, where the gallery shows it. A ring runs round the button while it saves. Needs Android 10 or newer; the menu's "Save button" switch hides it. No extra permission. |
+| Seek bar | A thin line along the bottom shows how far through the reel playback is. Drag sideways along the bottom edge to move through it; the line thickens and shows the time while you drag. Taps and upward swipes that start there still go to the page, so swiping to the next reel is unchanged. Menu > Seek bar hides it. |
+| Send in Messenger | A third floating button (paper plane) hands the reel's public link to the Messenger app, which shows its own list of chats to send it to. Without Messenger installed it opens Android's share sheet instead. Spool never sees your chats. Menu > Messenger button hides it. |
 | Diagnostics | Menu > Diagnostics shows what the WebView and the page did, to copy or share when something is wrong. Addresses appear without their query values; cookies, passwords and page text are never in it. |
 | Clear view | On by default: Facebook's captions, buttons, header and prompts are hidden so only the video shows. Swiping and tap-to-pause still work. Switch it off in the menu to like, share or read a caption. |
 | No "use the app" prompts | The "Open app" button is hidden and "Facebook is better on the app"-style pop-ups are closed, in either view. Found by their label text, so English only. |
@@ -147,12 +149,27 @@ It never matches class names or text in any language.
 - `spool.js` runs inside Facebook pages: sound, auto-advance, clipboard and share bridges,
   the page report, and the video address for casting. It reaches the app through
   `WebViewCompat.addWebMessageListener`, which is only exposed to `facebook.com` origins.
-  The app accepts five messages: copy this text, share this text, here is what this page
-  holds, here is the reel's video file, here is a line for the diagnostics log. The save
+  The app accepts six messages: copy this text, share this text, here is what this page
+  holds, here is the reel's video file, here is a line for the diagnostics log, here is
+  where playback is. The save
   button asks the other way round: the app asks the page which file the reel plays.
 - `EntryFinder.kt` is the search for an address that shows reels (pure logic, unit-tested).
 - `CastController.kt` and `CastOptionsProvider.kt` are the Google Cast sender. Reels go to
   Google's stock Default Media Receiver by URL, on repeat, so no receiver app is registered.
+- `SeekStrip.kt` draws the seek line from the position the page reports a few times a
+  second, running on by the clock in between. `SeekLayout.kt`, the screen's outer frame,
+  picks out the one gesture that scrubs: a touch that starts in the bottom 44 dp and
+  moves clearly more sideways than up or down. Until then the touch goes to the page as
+  usual; once it is a scrub the page is sent a cancel and `spool.js` is asked to set the
+  video's `currentTime`. Checked live, 29 December 2026: on the second player (the one
+  the signed-in site uses) that sticks for every reel tried, 13 to 81 seconds long, and
+  near the end the reel starts over. On the common player it sticks for short reels, but
+  for long ones (81 s and 168 s) Facebook's own code sets the time straight back to 0.
+- The Messenger button asks the page for the id of the reel on screen, builds
+  `https://www.facebook.com/reel/<id>/` (checked 29 December 2026: that address opens
+  the reel and is what the reel's own page names as its address), and starts Messenger
+  (`com.facebook.orca`) with it as shared text. Only the second player names its reels,
+  which is the one the signed-in site uses.
 - `ReelFetch.kt` and `ReelSaver.kt` are the save button's work. The page is asked which
   video file the reel on screen plays (the same address casting uses, and it must be an
   https file on `fbcdn.net`); `ReelFetch` downloads it with the app's user agent and no
@@ -237,6 +254,12 @@ If a check fails, the fix belongs in `spool.js`.
   were taken out of the list ("ads found=2 removed=2"); found but not removed means the
   "keep scrolling" fallback was used.
 - Reel audio stops when Spool leaves the screen (no background or picture-in-picture play).
+- The seek bar and the Messenger button have not been run on a phone. The drag
+  detection and the hand-off to Messenger are unit-tested, and the page side of seeking
+  is checked live; how the drag feels against Facebook's own swiping, and what Messenger
+  shows when handed the link, are untested. On Facebook's common player (seen signed
+  out) reels carry no id, so there the Messenger button can only say so, and long reels
+  jump back to their start when scrubbed.
 - Saving has not been run on a phone. The download and the requests made to the media
   store are unit-tested (the latter against Robolectric's stand-in store), and the file
   address is checked live; that the gallery then shows the file is untested. A save runs

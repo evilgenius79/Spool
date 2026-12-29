@@ -188,6 +188,16 @@ object Links {
     }
 
     /**
+     * The public address of a reel, from the id Facebook's page gives it. Checked
+     * 29 December 2026: `https://www.facebook.com/reel/<id>/` opens that reel, and is
+     * what the reel's own page names as its address. Null for anything but a plain number.
+     */
+    fun reelLink(id: String?): String? {
+        if (id == null || id.length !in 5..24 || !id.all { it in '0'..'9' }) return null
+        return "https://www.facebook.com/reel/$id/"
+    }
+
+    /**
      * An address as it may appear in the diagnostics report: scheme, host and path, the
      * names of its query parameters but none of their values, and no fragment.
      */

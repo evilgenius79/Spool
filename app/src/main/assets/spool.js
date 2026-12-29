@@ -20,7 +20,7 @@
   'use strict';
   if (window.top !== window || window.__spool) return;
 
-  var cfg = /*CONFIG*/{"sound":true,"advance":false,"casting":false,"clean":true,"skipAds":true}/*END*/;
+  var cfg = /*CONFIG*/{"sound":true,"advance":false,"casting":false,"clean":true,"skipAds":true,"seek":true}/*END*/;
 
   function send(msg) {
     try { window.spoolNative.postMessage(JSON.stringify(msg)); } catch (e) { /* no bridge */ }
@@ -152,6 +152,44 @@
   ['play', 'playing'].forEach(function (name) {
     document.addEventListener(name, function (e) { giveSound(e.target); announce(e.target); }, true);
   });
+
+  // ---- seek bar -----------------------------------------------------------------
+  // The app draws a line along the bottom of the screen and lets a sideways drag there
+  // scrub through the reel. For that it is told where playback is: on every change, and
+  // otherwise as often as the video reports its time (about four times a second).
+  // Checked live, 29 December 2026: on the second player (the signed-in one) setting
+  // `currentTime` sticks for every reel tried, 13 to 81 seconds long, and near the end
+  // the reel simply starts over. On the common player it sticks for short reels, but
+  // for long ones (81 s and 168 s were seen) Facebook's own code sets the time straight
+  // back to 0, so those cannot be scrubbed from here.
+  var timeSent = 0;
+  function sendTime(v, now) {
+    if (!cfg.seek) return;
+    var stamp = Date.now();
+    if (!now && stamp - timeSent < 200) return;
+    timeSent = stamp;
+    var ok = isVideo(v) && onScreen(v) && !v.closest('[' + AD + ']') && isFinite(v.duration) && v.duration > 0.5;
+    send(ok ? {
+      t: 'time', pos: v.currentTime || 0, dur: v.duration,
+      playing: !v.paused && !v.ended && v.readyState >= 3, rate: v.playbackRate || 1
+    } : { t: 'time', dur: 0 });
+  }
+  document.addEventListener('timeupdate', function (e) {
+    if (isVideo(e.target) && e.target === currentVideo()) sendTime(e.target, false);
+  }, true);
+  ['play', 'playing', 'pause', 'waiting', 'seeked', 'durationchange', 'ratechange', 'ended'].forEach(function (name) {
+    document.addEventListener(name, function (e) {
+      if (isVideo(e.target) && e.target === currentVideo()) sendTime(e.target, true);
+    }, true);
+  });
+  function seek(fraction) {
+    var v = currentVideo();
+    if (!v || v.closest('[' + AD + ']') || !isFinite(v.duration) || v.duration <= 0.5) return false;
+    var f = Math.max(0, Math.min(1, +fraction || 0));
+    // Stop short of the very end, which would count as the reel finishing.
+    v.currentTime = Math.min(f * v.duration, Math.max(0, v.duration - 0.3));
+    return true;
+  }
 
   // ---- auto-advance -------------------------------------------------------------
   function advance(v) {
@@ -535,6 +573,7 @@
       // (seen live: started 15 px short of it), before it counts as the reel on screen.
       var v = currentVideo();
       if (v) giveSound(v);
+      sendTime(v, false);
     }, 60);
   }, true);
 
@@ -671,6 +710,7 @@
       if (cfg.casting && !wasCasting) announced = '';
       var v = currentVideo();
       if (v) { giveSound(v); announce(v); }
+      sendTime(v, true);
     },
     state: function () {
       return {
@@ -680,6 +720,7 @@
     },
     describe: describe,
     ids: findIds,
+    seek: seek,
     // The reel on screen, for the save button: its video file (as for casting) and the
     // id Facebook gives it where it gives one. An ad has neither.
     current: function () {

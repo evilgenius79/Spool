@@ -12,6 +12,11 @@
     <string name="menu_clear">Clear view (video only)</string>
     <string name="menu_skip_ads">Remove sponsored reels</string>
     <string name="menu_save">Save button</string>
+    <string name="menu_send">Messenger button</string>
+    <string name="menu_seek">Seek bar (drag along the bottom edge)</string>
+    <string name="send_button">Send this reel in Messenger</string>
+    <string name="no_reel_to_send">Couldn\'t find this reel\'s link. Facebook\'s own Share button still works.</string>
+    <string name="no_messenger">Messenger isn\'t installed. Pick another app.</string>
     <string name="save_button">Save this reel</string>
     <string name="saving">Saving reel\u2026</string>
     <string name="saved">Saved to %1$s</string>

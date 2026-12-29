@@ -6,7 +6,7 @@ import android.content.Context
 object PageScript {
 
     private const val CONFIG_SLOT =
-        """/*CONFIG*/{"sound":true,"advance":false,"casting":false,"clean":true,"skipAds":true}/*END*/"""
+        """/*CONFIG*/{"sound":true,"advance":false,"casting":false,"clean":true,"skipAds":true,"seek":true}/*END*/"""
 
     @Volatile
     private var template: String? = null
@@ -20,7 +20,7 @@ object PageScript {
 
     fun config(prefs: Prefs, casting: Boolean): String =
         """{"sound":${prefs.startWithSound},"advance":${prefs.autoAdvance},"casting":$casting,""" +
-            """"clean":${prefs.clearView},"skipAds":${prefs.skipSponsored}}"""
+            """"clean":${prefs.clearView},"skipAds":${prefs.skipSponsored},"seek":${prefs.seekBar}}"""
 
     /** The whole script with the current settings baked in. */
     fun build(context: Context, prefs: Prefs, casting: Boolean = false): String =
@@ -40,6 +40,11 @@ object PageScript {
 
     /** Evaluates to a JSON string naming the video file and id of the reel on screen. */
     const val CURRENT = "JSON.stringify(window.__spool?window.__spool.current():null)"
+
+    /** Moves the reel on screen to a point between its start (0) and its end (1). */
+    fun seek(fraction: Float): String =
+        "window.__spool&&window.__spool.seek(" +
+            String.format(java.util.Locale.US, "%.4f", fraction.coerceIn(0f, 1f)) + ")"
 
     /** Pause playback when the app leaves the screen, and pick it up again afterwards. */
     const val BACKGROUND = "window.__spool&&window.__spool.background()"
