@@ -1,17 +1,25 @@
-# Publishes a GitHub release when a version tag (v1.6.0, ...) is pushed.
+# Publishes a GitHub release, with the signed APK from dist/ attached.
 #
 # The APK is not built here: it must be signed with Spool's own key so that it installs
 # over earlier versions, and that key is kept off GitHub. Instead the signed APK is
 # committed to dist/ together with its notes, and this workflow attaches that file.
 #
-# To release version X.Y.Z: commit dist/Spool-X.Y.Z.apk and dist/RELEASE_NOTES.md,
-# then push the tag vX.Y.Z.
+# To release version X.Y.Z, first commit dist/Spool-X.Y.Z.apk and dist/RELEASE_NOTES.md.
+# Then either:
+#   - on GitHub: Actions > Release > Run workflow, and type X.Y.Z; or
+#   - push the tag vX.Y.Z.
 name: Release
 
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like 1.6.0 (dist/ must hold its APK)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -20,19 +28,26 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - name: Fetch the tagged files
+      - name: Fetch the files
         run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" src
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TYPED_VERSION: ${{ inputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$TYPED_VERSION"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Not a version number: $version"; exit 1; }
           apk="src/dist/Spool-$version.apk"
-          test -f "$apk" || { echo "No $apk in this tag"; exit 1; }
+          test -f "$apk" || { echo "No dist/Spool-$version.apk here"; exit 1; }
           sha256sum "$apk"
-          gh release create "$GITHUB_REF_NAME" "$apk" \
+          # Run by hand, this also makes the tag, on the commit the files came from.
+          gh release create "v$version" "$apk" \
             --repo "$GITHUB_REPOSITORY" \
-            --verify-tag \
+            --target "$GITHUB_SHA" \
             --title "Spool $version" \
             --notes-file src/dist/RELEASE_NOTES.md

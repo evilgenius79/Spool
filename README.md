@@ -224,7 +224,8 @@ The workflow does not build the APK: a release must be signed with Spool's own k
 install over earlier versions, and that key is kept off GitHub. So the signed APK is
 committed to `dist/` with its notes, and the workflow attaches that file to the release.
 To release version X.Y.Z: commit `dist/Spool-X.Y.Z.apk` and `dist/RELEASE_NOTES.md`, then
-push the tag `vX.Y.Z`.
+either run it by hand on GitHub (Actions > Release > Run workflow, and type `X.Y.Z`),
+which also makes the tag, or push the tag `vX.Y.Z`.
 
 ## When Facebook changes its page
 
