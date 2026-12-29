@@ -1,0 +1,38 @@
+# Publishes a GitHub release when a version tag (v1.6.0, ...) is pushed.
+#
+# The APK is not built here: it must be signed with Spool's own key so that it installs
+# over earlier versions, and that key is kept off GitHub. Instead the signed APK is
+# committed to dist/ together with its notes, and this workflow attaches that file.
+#
+# To release version X.Y.Z: commit dist/Spool-X.Y.Z.apk and dist/RELEASE_NOTES.md,
+# then push the tag vX.Y.Z.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch the tagged files
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" src
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          apk="src/dist/Spool-$version.apk"
+          test -f "$apk" || { echo "No $apk in this tag"; exit 1; }
+          sha256sum "$apk"
+          gh release create "$GITHUB_REF_NAME" "$apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Spool $version" \
+            --notes-file src/dist/RELEASE_NOTES.md

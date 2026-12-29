@@ -217,6 +217,15 @@ and move the source folder to match.
 `compileSdk` is 37 because current AndroidX requires it. `targetSdk` is 36 (Android 16),
 the runtime behaviour the app was written against.
 
+## Releases
+
+GitHub publishes a release when a version tag is pushed (`.github/workflows/release.yml`).
+The workflow does not build the APK: a release must be signed with Spool's own key to
+install over earlier versions, and that key is kept off GitHub. So the signed APK is
+committed to `dist/` with its notes, and the workflow attaches that file to the release.
+To release version X.Y.Z: commit `dist/Spool-X.Y.Z.apk` and `dist/RELEASE_NOTES.md`, then
+push the tag `vX.Y.Z`.
+
 ## When Facebook changes its page
 
 `tools/live_check.py` loads the real page in Chrome with phone emulation, injects the
