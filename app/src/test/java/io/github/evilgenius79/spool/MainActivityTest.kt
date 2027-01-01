@@ -512,4 +512,103 @@ class MainActivityTest {
             Prefs(app).seekBar = true
         }
     }
+
+    /** Signed in, on some other page, so that a swap to Reels shows as a new load. */
+    private fun signedInElsewhere(): Pair<MainActivity, WebView> {
+        android.webkit.CookieManager.getInstance().setCookie(Links.REELS_URL, "c_user=1234567")
+        val activity = launch()
+        val web = activity.web()
+        web.loadUrl("https://m.facebook.com/settings/")
+        return activity to web
+    }
+
+    @Test
+    fun `arriving at the home feed as a page, signed in, is swapped for Reels`() {
+        val (_, web) = signedInElsewhere()
+        val client = shadowOf(web).webViewClient
+        client.onPageStarted(web, "https://m.facebook.com/", null)
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/", false)
+        client.onPageFinished(web, "https://m.facebook.com/")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Links.REELS_URL, shadowOf(web).lastLoadedUrl)
+    }
+
+    @Test
+    fun `the Comment button moving a reel's address to the home address in place is left alone`() {
+        val (_, web) = signedInElsewhere()
+        val client = shadowOf(web).webViewClient
+        // The reels page, loaded as a page.
+        client.onPageStarted(web, "https://m.facebook.com/reel/", null)
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/reel/", false)
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/reel/?referral_source=x", false)
+        client.onPageFinished(web, "https://m.facebook.com/reel/?referral_source=x")
+        // As in the phone's log: no new page, just the address changing, then "finished".
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/", false)
+        client.onPageFinished(web, "https://m.facebook.com/")
+        client.onPageFinished(web, "https://m.facebook.com/")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://m.facebook.com/settings/", shadowOf(web).lastLoadedUrl)
+        // Back to the reel, and out to the home address again: still left alone.
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/reel/?referral_source=x", false)
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/", false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://m.facebook.com/settings/", shadowOf(web).lastLoadedUrl)
+    }
+
+    @Test
+    fun `an in-place move to the home feed from anywhere but reels is still swapped`() {
+        val (_, web) = signedInElsewhere()
+        val client = shadowOf(web).webViewClient
+        client.onPageStarted(web, "https://m.facebook.com/login/", null)
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/login/", false)
+        client.onPageFinished(web, "https://m.facebook.com/login/")
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/", false) // signed in without a reload
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Links.REELS_URL, shadowOf(web).lastLoadedUrl)
+    }
+
+    @Test
+    fun `a Comment tap while the reels page is still loading is left alone too`() {
+        val (_, web) = signedInElsewhere()
+        val client = shadowOf(web).webViewClient
+        client.onPageStarted(web, "https://m.facebook.com/reel/", null)
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/reel/", false)
+        // No "finished" yet for the reels page.
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/", false)
+        client.onPageFinished(web, "https://m.facebook.com/")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://m.facebook.com/settings/", shadowOf(web).lastLoadedUrl)
+    }
+
+    @Test
+    fun `a load of reels that Facebook answers with the home feed is still swapped`() {
+        val (_, web) = signedInElsewhere()
+        val client = shadowOf(web).webViewClient
+        client.onPageStarted(web, "https://m.facebook.com/reel/", null)
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/reel/", false)
+        client.onPageFinished(web, "https://m.facebook.com/reel/")
+        // A new page, started as reels and redirected to the home feed.
+        client.onPageStarted(web, "https://m.facebook.com/reel/", null)
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/", false)
+        client.onPageFinished(web, "https://m.facebook.com/")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Links.REELS_URL, shadowOf(web).lastLoadedUrl)
+    }
+
+    @Test
+    fun `leaving the reel's comments by loading the home feed is swapped again`() {
+        val (_, web) = signedInElsewhere()
+        val client = shadowOf(web).webViewClient
+        client.onPageStarted(web, "https://m.facebook.com/reel/", null)
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/reel/", false)
+        client.onPageFinished(web, "https://m.facebook.com/reel/")
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/", false) // Comment, in place
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://m.facebook.com/settings/", shadowOf(web).lastLoadedUrl)
+        client.onPageStarted(web, "https://m.facebook.com/", null) // a real load of the home feed
+        client.doUpdateVisitedHistory(web, "https://m.facebook.com/", true)
+        client.onPageFinished(web, "https://m.facebook.com/")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Links.REELS_URL, shadowOf(web).lastLoadedUrl)
+    }
 }

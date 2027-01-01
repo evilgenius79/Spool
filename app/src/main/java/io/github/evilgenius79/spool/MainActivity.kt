@@ -103,6 +103,15 @@ class MainActivity : AppCompatActivity() {
     private var casting = false
     private var castWarned = false
     private var lastHomeRedirect = -HOME_REDIRECT_GAP_MS
+
+    /** A page start was announced and its address has not been noted yet (see [noteAddress]). */
+    private var pageStarted = false
+
+    /** The address last noted, to know where an in-place move came from. */
+    private var pageShown: String? = null
+
+    /** The home address was reached in place from a reels page (see [keepToReels]). */
+    private var homeFromReels = false
     private var lastShareAt = -SHARE_GAP_MS
 
     private var customView: View? = null
@@ -626,12 +635,62 @@ class MainActivity : AppCompatActivity() {
     private fun isLoggedIn(): Boolean =
         Links.isLoggedIn(CookieManager.getInstance().getCookie(Links.REELS_URL))
 
-    /** This is a Reels app: once signed in, the home feed is swapped for Reels. */
+    /**
+     * Notes each address the page takes, and whether it got there by loading a page or
+     * by changing its own address in place (history.pushState and the like).
+     *
+     * WebView tells the two apart by order: a loaded page is announced by onPageStarted
+     * before its doUpdateVisitedHistory, an in-place change never is (its own source,
+     * AwWebContentsObserver.didFinishNavigationInPrimaryMainFrame: "OnPageStarted is not
+     * called for in-page navigations").
+     */
+    private fun noteAddress(url: String?) {
+        val inPlace = !pageStarted
+        pageStarted = false
+        val from = pageShown
+        pageShown = url
+        val stays = Links.isHomeFeed(url) && inPlace &&
+            (Links.isReelsPage(from) || (homeFromReels && Links.isHomeFeed(from)))
+        if (stays && !homeFromReels) {
+            Diagnostics.log("stay: the reels page moved to the home address in place")
+            web.postDelayed({ logPageAfterStay() }, STAY_REPORT_MS)
+        }
+        homeFromReels = stays
+    }
+
+    /** What the page shows once it has settled at the home address, for the report. */
+    private fun logPageAfterStay() {
+        if (!homeFromReels || isDestroyed) return
+        web.evaluateJavascript(PageScript.AFTER_STAY) { value ->
+            val line = try {
+                decodeJsString(value)?.let { JSONObject(it) }?.let { seen ->
+                    val page = seen.optJSONObject("page")?.let { Diagnostics.formatPage(it) } ?: "no page script"
+                    "inputs=${seen.optInt("inputs")} mentions comments=${seen.optBoolean("comment")}\n  $page"
+                }
+            } catch (e: JSONException) {
+                null
+            }
+            if (line != null) Diagnostics.log("after stay: $line")
+        }
+    }
+
+    /**
+     * This is a Reels app: once signed in, the home feed is swapped for Reels. That is
+     * for arriving at the home feed as a page, after signing in or by a link.
+     *
+     * It is not for Facebook's own page changing its address to the home address without
+     * loading anything, while reels are showing. That is what its Comment button does
+     * (from a phone's log, 30 December 2026: tapping Comment moved the address from
+     * /reel/ to m.facebook.com/ with no page start), and swapping then threw the person
+     * out of the reel they were commenting on and into a freshly loaded feed.
+     */
     private fun keepToReels(url: String?) {
+        if (!Links.isHomeFeed(url)) return
+        if (homeFromReels) return
         if (finder.isActive) return // the finder may load the home feed on purpose
         val now = SystemClock.elapsedRealtime()
         if (now - lastHomeRedirect < HOME_REDIRECT_GAP_MS) return // never loop
-        if (Links.isHomeFeed(url) && isLoggedIn()) {
+        if (isLoggedIn()) {
             lastHomeRedirect = now
             web.post { goToReels() }
         }
@@ -819,6 +878,7 @@ class MainActivity : AppCompatActivity() {
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             Diagnostics.log("start ${Links.redact(url)}")
             loadFailed = false
+            pageStarted = true
             // A new page: whatever reel the bar was showing is gone.
             seekStrip.report(0f, 0f, playing = false, rate = 1f)
             showSeekBar()
@@ -842,6 +902,7 @@ class MainActivity : AppCompatActivity() {
                 lastVisit = visit
                 Diagnostics.log("visit $visit")
             }
+            noteAddress(url)
             keepToReels(url)
         }
 
@@ -1107,6 +1168,9 @@ class MainActivity : AppCompatActivity() {
         /** Where the page script and the native bridge are available. */
         val SCRIPT_ORIGINS = setOf("https://*.facebook.com", "https://facebook.com")
         const val HOME_REDIRECT_GAP_MS = 15_000L
+
+        /** How long after staying put the page is described for the report. */
+        const val STAY_REPORT_MS = 1_500L
         const val MAX_SHARED_CHARS = 4000
         const val SHARE_GAP_MS = 1000L
 

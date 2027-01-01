@@ -69,6 +69,13 @@ Chrome with phone emulation (the same Blink engine Android WebView uses), logged
   Share > More calls `navigator.share({text})`, and Share > Messages navigates to `sms:?body=...`.
 - An open sheet (comments, share) is its own history entry, `/reel/#` on top of `/reel/`;
   one step back closes it. That is why the Back button is a plain history step.
+- Signed in, tapping Comment changes the page's address from `/reel/...` to
+  `https://m.facebook.com/` without loading a page (a phone's log, 30 December 2026: a
+  `visit` with no `start` and no `finish`, which in WebView means the page changed its
+  own address to a different path). Up to 1.6.0 Spool took that for the home feed and
+  loaded Reels afresh, so Comment appeared to jump to another video. Now the home feed
+  is swapped for Reels only when it arrives as a loaded page, and the log gets a `stay`
+  line followed by `after stay`, a description of what the page then shows.
 - Facebook serves more than one layout of this page and builds it with generated class
   names. Text is localised. There are two players. In the common one a reel's `<video>`
   plays from a plain `https://video-*.fbcdn.net/...mp4` address. In the other, seen in a
@@ -263,6 +270,9 @@ If a check fails, the fix belongs in `spool.js`.
   is unconfirmed. Menu > Diagnostics shows how many were found and how many of those
   were taken out of the list ("ads found=2 removed=2"); found but not removed means the
   "keep scrolling" fallback was used.
+- Comments: what Facebook's page shows after Comment is tapped, now that Spool leaves it
+  alone, has not been seen; signed out, Facebook covers the reel with a log-in prompt
+  instead. Back steps out of it.
 - Reel audio stops when Spool leaves the screen (no background or picture-in-picture play).
 - The seek bar and the Messenger button have not been run on a phone. The drag
   detection and the hand-off to Messenger are unit-tested, and the page side of seeking

@@ -35,6 +35,15 @@ object PageScript {
     /** Evaluates to a JSON string describing the page, or "null" where the script is absent. */
     const val DESCRIBE = "JSON.stringify(window.__spool?window.__spool.describe():null)"
 
+    /**
+     * Evaluates to a JSON string for a page whose address changed in place: its usual
+     * description, how many places to type it has, and whether it speaks of comments.
+     * Counts and yes/no only; nothing the page says is carried over.
+     */
+    const val AFTER_STAY = "JSON.stringify({page:window.__spool?window.__spool.describe():null," +
+        "inputs:document.querySelectorAll('textarea,input:not([type=hidden]),[contenteditable=\"true\"]').length," +
+        "comment:/comment/i.test(((document.body&&document.body.innerText)||'').slice(0,20000))})"
+
     /** Evaluates to a JSON array string of reel or video ids the page mentions. */
     const val IDS = "JSON.stringify(window.__spool?window.__spool.ids():[])"
 
